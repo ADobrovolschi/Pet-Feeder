@@ -1,203 +1,110 @@
-# 🐾 Pet-Feeder
+# Pet Feeder API
 
-> A smart, automated pet feeder: schedule meals, dispense precise portions and (soon) watch your pet eat from anywhere.
+API ASP.NET Core pentru un prototip de hranitor automat. Aplicatia expune endpointuri HTTP si trimite mesaje catre un dispozitiv conectat prin Azure IoT Hub.
 
-![Status](https://img.shields.io/badge/status-in%20development-yellow)
-![License](https://img.shields.io/badge/license-MIT-blue)
+> **Stadiu:** prototip. Repository-ul contine API-ul, dar nu si firmware-ul dispozitivului sau logica de programare a meselor.
 
-<!-- TODO: add a photo or GIF of the finished device -->
-<!-- ![Pet-Feeder demo](docs/images/demo.jpg) -->
+## Functionalitati implementate
 
-## Table of Contents
+- Verificarea disponibilitatii API-ului.
+- Testarea conexiunii la Azure IoT Hub.
+- Trimiterea unui mesaj de test catre dispozitivul `PetfeederV1`.
+- Trimiterea comenzii manuale `FEED_NOW` catre dispozitiv.
+- Swagger disponibil in mediul Development.
 
-1. [Overview](#overview)
-2. [Features](#features)
-3. [Hardware](#hardware)
-4. [Wiring](#wiring)
-5. [Software Architecture](#software-architecture)
-6. [Getting Started](#getting-started)
-7. [Configuration](#configuration)
-8. [Usage](#usage)
-9. [Project Structure](#project-structure)
-10. [Roadmap](#roadmap)
-11. [Troubleshooting](#troubleshooting)
-12. [Contributing](#contributing)
-13. [License](#license)
+API-ul confirma trimiterea mesajului catre IoT Hub; nu confirma ca dispozitivul a executat comanda sau ca hrana a fost efectiv distribuita.
 
-## Overview
+## Tipuri de task-uri
 
-Pet-Feeder is a DIY automatic feeder that dispenses food at scheduled times or on demand. It is designed to be cheap, repairable and easy to extend, using common electronics parts and open-source software.
+| Tip | Comportament in proiect |
+|---|---|
+| **Programate** | Nu sunt implementate. Nu exista un scheduler, un serviciu de fundal, un program zilnic sau configuratie pentru ore si portii. Prin urmare, API-ul nu hraneste animalul automat la ore stabilite. |
+| **Sporadice / la cerere** | Nu exista declansatoare automate pentru evenimente sporadice. Actiunile ocazionale sunt pornite din exterior prin apelarea endpointurilor API; `test-connection` si `send-test-message` sunt utile pentru diagnostic. |
+| **Manuale** | `POST /api/feeder/feedNow` trimite comanda `FEED_NOW` catre dispozitivul IoT Hub `PetfeederV1`. Este o comanda explicita, initiata de un client al API-ului. |
 
-**Goals**
-- Reliable, repeatable portion control
-- Simple scheduling without cloud lock-in
-- Easy to build, modify and repair
-- Safe for pets: no sharp parts, no jammed food, no overfeeding
+Pentru hranire programata ar trebui adaugata ulterior o componenta de planificare (de exemplu un serviciu de fundal), configurarea programului si mecanisme de persistenta si confirmare a executiei. Aceste componente nu fac parte din versiunea actuala.
 
-## Features
+## API
 
-**Current**
-- [ ] Scheduled feeding at configurable times <!-- TODO: tick what works -->
-- [ ] Manual feed on demand
-- [ ] Adjustable portion size
-- [ ] Logging of every feeding event
+Prefixul endpointurilor este `/api/feeder`.
 
-**Planned:** see the [Roadmap](#roadmap).
-
-## Hardware
-
-<!-- TODO: replace with your real parts -->
-
-| Component | Model | Purpose |
+| Metoda | Endpoint | Descriere |
 |---|---|---|
-| Microcontroller / SBC | Raspberry Pi / Arduino / ESP32 | Main controller |
-| Actuator | Servo or stepper motor | Dispenses food |
-| Power supply | 5 V, 2-3 A | Powers board and motor |
-| Food container | Food-safe hopper | Stores kibble |
-| Optional sensor | Load cell + HX711 | Weighs the portion |
-| Optional sensor | Ultrasonic / IR | Detects food level |
+| `GET` | `/api/feeder/status` | Verifica daca API-ul raspunde. |
+| `GET` | `/api/feeder/test-connection` | Incearca o conexiune la IoT Hub; raspunde cu `200` la succes sau `500` la esec. |
+| `POST` | `/api/feeder/send-test-message` | Trimite un mesaj de diagnostic catre `PetfeederV1`. |
+| `POST` | `/api/feeder/feedNow` | Trimite comanda `FEED_NOW` catre `PetfeederV1`. |
 
-Estimated cost: **<!-- TODO: add total in RON/EUR -->**
+Swagger este activ doar cand aplicatia ruleaza in mediul `Development`.
 
-## Wiring
+## Arhitectura
 
-<!-- TODO: add a wiring diagram, for example docs/images/wiring.png -->
-
-| Device pin | Board pin | Notes |
-|---|---|---|
-| Motor signal | GPIO `<!-- TODO -->` | PWM-capable pin |
-| Motor VCC | 5 V (external) | Do not power from the board pin if it draws too much current |
-| GND | GND | Common ground |
-
-## Software Architecture
-
-```
- Scheduler ──► Feeding controller ──► Motor driver ──► Food dispenser
-     │                │
-     │                └──► Event log (feeding history)
-     └──► Config (times, portion size)
+```text
+Client HTTP
+    |
+    v
+FeederController
+    |
+    v
+IoTHubService ---> Azure IoT Hub ---> dispozitivul PetfeederV1
 ```
 
-- **Scheduler**: triggers feeding at configured times.
-- **Feeding controller**: runs the motor for the right duration or angle, or until the target weight is reached.
-- **Logger**: stores each event with a timestamp.
+- `Program.cs` configureaza controller-ele, Swagger si serviciul IoT Hub.
+- `Controllers/DeviceController.cs` contine controller-ul `FeederController` si rutele HTTP.
+- `Services/IoTHubService.cs` testeaza conexiunea si trimite mesajele catre dispozitiv.
 
-## Getting Started
+In prezent nu sunt implementate istoric persistent al hranirilor, jurnalizare dedicata a comenzilor, confirmari de la dispozitiv sau configurare hardware/firmware in acest repository.
 
-### Prerequisites
+## Cerinte
 
-- <!-- TODO: Python 3.9+ / Arduino IDE / PlatformIO -->
-- Git
-- Assembled hardware (see [Hardware](#hardware))
+- .NET SDK compatibil cu `net7.0`.
+- Un Azure IoT Hub si un dispozitiv inregistrat cu identitatea `PetfeederV1`.
+- Un connection string de serviciu IoT Hub furnizat local prin configuratie securizata.
 
-### Installation
+> .NET 7 nu mai este suportat. Tinta proiectului va trebui actualizata la o versiune .NET suportata pentru mentenanta si remedieri de securitate.
+
+## Configurare si rulare
+
+Connection string-ul **nu trebuie salvat in Git**. Furnizeaza-l prin variabila de mediu `IoTHub__ConnectionString` (separatorul dublu underscore corespunde cheii `IoTHub:ConnectionString` din configuratia .NET).
+
+macOS / Linux:
 
 ```bash
-git clone https://github.com/ADobrovolschi/Pet-Feeder.git
-cd Pet-Feeder
-# TODO: install dependencies, for example:
-# python3 -m venv .venv && source .venv/bin/activate
-# pip install -r requirements.txt
+export IoTHub__ConnectionString='HostName=<hub>.azure-devices.net;SharedAccessKeyName=<policy>;SharedAccessKey=<key>'
+dotnet run --project DogFeederAPI2/DogFeederAPI2.csproj
 ```
 
-## Configuration
+PowerShell:
 
-Copy the example config and edit it. **Never commit real passwords or tokens.**
-
-```bash
-cp config.example.yaml config.yaml    # TODO: adapt to your format
+```powershell
+$env:IoTHub__ConnectionString = "HostName=<hub>.azure-devices.net;SharedAccessKeyName=<policy>;SharedAccessKey=<key>"
+dotnet run --project DogFeederAPI2/DogFeederAPI2.csproj
 ```
 
-| Setting | Example | Description |
-|---|---|---|
-| `feed_times` | `["08:00", "18:00"]` | Daily feeding schedule |
-| `portion_seconds` | `2.5` | Motor run time per portion |
-| `max_portions_per_day` | `4` | Safety limit against overfeeding |
+Inlocuieste valorile dintre `<...>` cu datele IoT Hub-ului tau. Nu publica connection string-ul si nu il adauga in fisiere versionate. In Development, interfata Swagger este disponibila la `/swagger` pe adresa afisata de aplicatie la pornire.
 
-## Usage
+## Structura proiectului
 
-```bash
-# TODO: replace with your real commands
-python main.py            # start the feeder
-python main.py --feed     # dispense one portion now
+```text
+DogFeederAPI2/
+├── Controllers/
+│   └── DeviceController.cs
+├── Services/
+│   └── IoTHubService.cs
+├── Program.cs
+├── DogFeederAPI2.csproj
+└── appsettings*.json
 ```
 
-## Project Structure
+## Limitari cunoscute si pasi urmatori
 
-<!-- TODO: adjust to your real layout -->
+- Implementarea unui program de hranire si a unui serviciu de fundal.
+- Confirmarea rezultatului comenzii de catre dispozitiv.
+- Validarea conexiunii si a configuratiei obligatorii la pornirea API-ului.
+- Mutarea proiectului de pe .NET 7 la o versiune suportata.
+- Adaugarea testelor automate si a unui istoric al hranirilor.
+- Adaugarea firmware-ului si a documentatiei hardware, daca fac parte din scopul proiectului.
 
-```
-Pet-Feeder/
-├── README.md
-├── LICENSE
-├── .gitignore
-├── src/            # source code
-├── config.example.yaml
-├── docs/
-│   └── images/     # photos, wiring diagram
-└── tests/
-```
+## Siguranta animalului
 
-## Roadmap
-
-### Near term
-- [ ] Safety limits: maximum portions per day and a minimum interval between feeds
-- [ ] Persistent feeding history (CSV or SQLite)
-- [ ] Jam detection (motor current or timeout) with a retry routine
-- [ ] Low-food alert using a level sensor
-
-### Camera and monitoring
-- [ ] **Live camera view** of the bowl (Raspberry Pi Camera or ESP32-CAM) in a web page
-- [ ] **Motion-triggered snapshots** or short clips when the pet approaches the bowl
-- [ ] **Pet detection** with a lightweight model (for example TensorFlow Lite or YOLO) to log who ate and when
-- [ ] **Photo log** attached to each feeding event
-- [ ] Night view with an IR LED and a NoIR camera
-
-### Smart feeding
-- [ ] **Weight-based portions** with a load cell (HX711), for grams instead of seconds
-- [ ] Track how much food was actually eaten
-- [ ] Multi-pet support with RFID or camera recognition, with a separate schedule per pet
-- [ ] Automatic portion adjustment based on eating history
-
-### Connectivity and control
-- [ ] Local web dashboard to schedule, feed and view history
-- [ ] Mobile notifications (Telegram bot, ntfy or Pushover): "Rex was fed at 18:02"
-- [ ] MQTT and Home Assistant integration
-- [ ] Remote access through a VPN (WireGuard or Tailscale) instead of port forwarding
-- [ ] Two-way audio or a speaker to call the pet
-
-### Hardware improvements
-- [ ] 3D-printed enclosure and a food-safe dispensing mechanism
-- [ ] Battery or UPS backup for power outages
-- [ ] Water level monitoring and a water dispenser module
-
-## Troubleshooting
-
-| Problem | Possible cause | Fix |
-|---|---|---|
-| Motor does not move | Wrong pin or no external power | Check wiring and common GND |
-| Food jams | Kibble too large or hopper too narrow | Widen the outlet, add an agitator |
-| Schedule is wrong | System time or timezone | Sync time (NTP) and set the timezone |
-| Board resets when motor starts | Voltage drop | Use a separate power supply for the motor |
-
-## Contributing
-
-Issues and pull requests are welcome.
-
-1. Fork the repository
-2. Create a branch: `git checkout -b feature/camera-support`
-3. Commit: `git commit -m "Add camera streaming"`
-4. Push: `git push origin feature/camera-support`
-5. Open a pull request
-
-## Safety Notice
-
-Do not rely on this device as the only source of food for your pet. Test it for several days while you are home, and keep a backup plan for longer absences.
-
-## License
-
-Distributed under the MIT License. See `LICENSE` for details.
-
-## Author
-
-**Alexandru Dobrovolschi** · [@ADobrovolschi](https://github.com/ADobrovolschi)
+Nu te baza pe acest prototip ca unica sursa de hrana. Verifica fizic functionarea dispozitivului si pastreaza o metoda alternativa de hranire, mai ales inainte de a lasa animalul nesupravegheat.
